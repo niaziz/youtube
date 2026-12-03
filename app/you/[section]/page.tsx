@@ -29,7 +29,7 @@ export default function YouSectionPage() {
       .sort((a, b) => (progress[b.yt]?.ts ?? 0) - (progress[a.yt]?.ts ?? 0));
 
     return (
-      <div className="mx-auto max-w-[1284px] p-6">
+      <div className="mx-auto max-w-[1284px] p-4 sm:p-6">
         <h1 className="mb-6 text-2xl font-bold">{title}</h1>
         {history.length ? (
           <div className="grid gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -77,7 +77,7 @@ export default function YouSectionPage() {
                 : "This section is not available.";
 
   return (
-    <div className="mx-auto max-w-[1284px] p-6">
+    <div className="mx-auto max-w-[1284px] p-4 sm:p-6">
       <h1 className="mb-6 text-2xl font-bold">{title}</h1>
       <p className="py-16 text-center text-yt-sec">{message}</p>
       {section === "playlists" && channels[0] && (

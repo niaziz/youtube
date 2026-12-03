@@ -16,6 +16,10 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+## Offline access
+
+The app caches visited pages, YouTube API responses, and thumbnails for offline browsing. Your library and watch progress are already saved in this browser. YouTube videos themselves are not cached, so playback still requires internet. On iPhone, use Safari over HTTPS; the site can also be added to the Home Screen.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.

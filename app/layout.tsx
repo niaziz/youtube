@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { StoreProvider } from "@/lib/store";
 import Shell from "@/components/Shell";
+import { StoreProvider } from "@/lib/store";
 
 export const metadata: Metadata = { title: "YouTube", description: "Only the channels you choose" };
 

@@ -1,11 +1,11 @@
 "use client";
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
-import { ApiVideo, ChannelInfo, ytGet } from "./yt";
+import { ApiVideo, ChannelInfo, isShortVideo, ytGet } from "./yt";
 
 export type Channel = { id: string; name: string; handle?: string; ytId?: string };
 export type Video = {
   id: string; yt: string; channelId: string; title: string; ts: number;
-  pub?: number; views?: number; dur?: number;
+  pub?: number; views?: number; dur?: number; isShort?: boolean;
 };
 export type Progress = { t: number; d: number; ts: number };
 type State = {
@@ -46,8 +46,9 @@ export const metaLine = (v: Video) => [viewsText(v.views), when(v)].filter(Boole
 // Unwatched first, then partly watched, then finished. Inside each group: channels you
 // watch most, fresh uploads and a stable random nudge.
 export function recommend(videos: Video[], progress: Record<string, Progress>, seeds: Record<string, number>, focusChannel?: string) {
+  const candidates = videos.filter((v) => !isShortVideo(v));
   const affinity: Record<string, number> = {};
-  for (const v of videos) if (progress[v.yt]) affinity[v.channelId] = (affinity[v.channelId] ?? 0) + 1;
+  for (const v of candidates) if (progress[v.yt]) affinity[v.channelId] = (affinity[v.channelId] ?? 0) + 1;
   const max = Math.max(1, ...Object.values(affinity));
   const score = (v: Video) => {
     const p = progress[v.yt];
@@ -55,7 +56,7 @@ export function recommend(videos: Video[], progress: Record<string, Progress>, s
     const fresh = v.pub ? Math.max(0, 1 - (Date.now() - v.pub) / (90 * 864e5)) * 0.7 : 0;
     return tier * 10 + ((affinity[v.channelId] ?? 0) / max) * 0.5 + (seeds[v.id] ?? 0) + fresh + (focusChannel && v.channelId === focusChannel ? 0.8 : 0);
   };
-  return [...videos].sort((a, b) => score(b) - score(a));
+  return candidates.sort((a, b) => score(b) - score(a));
 }
 
 // Accepts Takeout subscriptions.csv, a JSON array, or one name/@handle/URL per line
@@ -162,6 +163,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     for (const line of text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
       const m = line.match(/(?:v=|youtu\.be\/|embed\/|shorts\/|live\/)([\w-]{11})/) ?? line.match(/^([\w-]{11})$/);
       if (!m) { msgs.push(`Not a YouTube link: ${line}`); continue; }
+      const isShort = /youtube\.com\/shorts\//i.test(line);
       const res = await fetch(`/api/oembed?url=${encodeURIComponent("https://www.youtube.com/watch?v=" + m[1])}`);
       if (!res.ok) { msgs.push(`Could not read: ${line}`); continue; }
       const d = await res.json();
@@ -175,7 +177,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!ch) { msgs.push(`Blocked: "${d.author}" is not in your channels`); continue; }
       if (authorHandle) handles[ch.id] = authorHandle;
       if (state.videos.some((v) => v.yt === m[1]) || added.some((v) => v.yt === m[1])) continue;
-      added.push({ id: uid(), yt: m[1], channelId: ch.id, title: d.title, ts: Date.now() });
+      added.push({ id: uid(), yt: m[1], channelId: ch.id, title: d.title, ts: Date.now(), isShort });
     }
     if (added.length || Object.keys(handles).length)
       setState((s) => ({
@@ -200,13 +202,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const mergeVideos = (channelId: string, list: ApiVideo[]) =>
     setState((s) => {
       const api = new Map(list.map((a) => [a.yt, a]));
+      const available = new Map(list.filter((a) => !isShortVideo(a)).map((a) => [a.yt, a]));
       const have = new Set(s.videos.map((v) => v.yt));
       const updated = s.videos.map((v) => {
         const a = api.get(v.yt);
-        return a && v.channelId === channelId ? { ...v, title: a.title, pub: a.pub, views: a.views, dur: a.dur } : v;
+        return a && v.channelId === channelId
+          ? { ...v, title: a.title, pub: a.pub, views: a.views, dur: a.dur, isShort: isShortVideo(a) }
+          : v;
       });
-      const fresh: Video[] = list.filter((a) => !have.has(a.yt)).map((a) => ({
-        id: uid(), yt: a.yt, channelId, title: a.title, ts: a.pub, pub: a.pub, views: a.views, dur: a.dur,
+      const fresh: Video[] = [...available.values()].filter((a) => !have.has(a.yt)).map((a) => ({
+        id: uid(), yt: a.yt, channelId, title: a.title, ts: a.pub, pub: a.pub, views: a.views, dur: a.dur, isShort: false,
       }));
       return { ...s, videos: [...fresh, ...updated].sort((a, b) => (b.pub ?? b.ts) - (a.pub ?? a.ts)) };
     });
@@ -217,7 +222,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const id = uid();
     setState((s) => ({
       ...s,
-      videos: [{ id, yt: a.yt, channelId, title: a.title, ts: a.pub, pub: a.pub, views: a.views, dur: a.dur }, ...s.videos],
+      videos: [{ id, yt: a.yt, channelId, title: a.title, ts: a.pub, pub: a.pub, views: a.views, dur: a.dur, isShort: isShortVideo(a) }, ...s.videos],
     }));
     return id;
   };

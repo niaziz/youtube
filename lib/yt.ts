@@ -2,8 +2,13 @@ export type ChannelInfo = {
   ytId: string; title: string; handle: string; description: string; avatar: string; banner: string;
   subs: number | null; videos: number; views: number; country: string; joined: string; uploads: string; at: number;
 };
-export type ApiVideo = { yt: string; title: string; pub: number; views: number; dur: number; chId: string };
+export type ApiVideo = { yt: string; title: string; pub: number; views: number; dur: number; chId: string; isShort?: boolean };
 export type ApiPlaylist = { id: string; title: string; desc: string; count: number; thumb: string };
+
+export function isShortVideo(video: { dur?: number; isShort?: boolean }) {
+  // The public API has no Shorts flag; use YouTube's current three-minute limit.
+  return video.isShort === true || (video.dur !== undefined && video.dur > 0 && video.dur <= 180);
+}
 
 const cache = new Map<string, Promise<unknown>>();
 

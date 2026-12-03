@@ -24,9 +24,11 @@ function Results() {
       {chs.map((c) => {
         const subs = info[c.id]?.subs;
         return (
-          <Link key={c.id} href={chHref(c)} className="mx-auto flex max-w-5xl items-center gap-6 px-4 py-2">
-            <div className="grid w-full max-w-[360px] place-items-center sm:w-[360px]"><ChannelAvatar c={c} size={136} /></div>
-            <div>
+          <Link key={c.id} href={chHref(c)} className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2 sm:gap-6">
+            <div className="grid w-24 shrink-0 place-items-center sm:w-[360px]">
+              <div className="scale-[.7] sm:scale-100"><ChannelAvatar c={c} size={136} /></div>
+            </div>
+            <div className="min-w-0">
               <h3 className="text-lg">{c.name}</h3>
               <p className="text-xs text-yt-sec">
                 {handleOf(c)}{subs ? ` · ${compact(subs)} subscribers` : ""}

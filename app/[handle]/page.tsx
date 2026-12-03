@@ -1,7 +1,8 @@
 "use client";
+import { BellIcon, ChevronDownIcon, ChevronRightIcon } from "@/components/icons";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ApiPlaylist, ApiVideo, compact, ytGet } from "@/lib/yt";
+import { ApiPlaylist, ApiVideo, compact, isShortVideo, ytGet } from "@/lib/yt";
 import { ago, handleOf, pct, Progress, useStore } from "@/lib/store";
 import {
   ChannelAvatar,
@@ -51,7 +52,7 @@ function Row({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   return (
-    <section className="px-6 pt-8">
+    <section className="px-4 pt-6 sm:px-6 sm:pt-8">
       <div className="flex items-center gap-4">
         <h2 className="text-xl font-bold">{title}</h2>
         {onPlayAll && (
@@ -74,7 +75,7 @@ function Row({
           onClick={() =>
             ref.current?.scrollBy({ left: 640, behavior: "smooth" })
           }
-          className="absolute right-0 top-14 grid h-10 w-10 place-items-center rounded-full border border-yt-line bg-yt-bg text-xl shadow"
+          className="absolute right-0 top-14 hidden h-10 w-10 place-items-center rounded-full border border-yt-line bg-yt-bg text-xl shadow sm:grid"
         >
           ›
         </button>
@@ -95,9 +96,7 @@ function usePlaylist(
     ytGet<{ videos: ApiVideo[] }>({ type: "videos", playlist: id })
       .then((r) => {
         if (!dead) {
-          setV(
-            r.videos.filter((x) => x.chId === ytId && pct(progress[x.yt]) < 90),
-          );
+          setV(r.videos.filter((x) => x.chId === ytId && !isShortVideo(x) && pct(progress[x.yt]) < 90));
         }
       })
       .catch(() => {
@@ -154,7 +153,7 @@ function PlaylistVideos({
       </p>
     );
   return (
-    <div className="grid gap-x-4 gap-y-8 pt-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <div className="grid gap-x-4 gap-y-8 px-4 pt-4 sm:grid-cols-2 sm:px-0 lg:grid-cols-3 xl:grid-cols-4">
       {v.map((x, index) => (
         <ApiCard key={x.yt} v={x} onOpen={(item) => onOpen(item, index)} />
       ))}
@@ -182,6 +181,7 @@ function ChannelPage({ handle }: { handle: string }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("home");
   const [uploads, setUploads] = useState<ApiVideo[]>([]);
+  const [uploadsLoaded, setUploadsLoaded] = useState(false);
   const [next, setNext] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
   const [lists, setLists] = useState<ApiPlaylist[]>([]);
@@ -215,9 +215,12 @@ function ChannelPage({ handle }: { handle: string }) {
         if (dead) return;
         setUploads(r.videos);
         setNext(r.next);
+        setUploadsLoaded(true);
         mergeVideos(cid, r.videos);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!dead) setUploadsLoaded(true);
+      });
     ytGet<{ playlists: ApiPlaylist[] }>({ type: "playlists", id: yid })
       .then((r) => {
         if (!dead) setLists(r.playlists);
@@ -235,7 +238,7 @@ function ChannelPage({ handle }: { handle: string }) {
       <p className="p-10 text-center text-yt-sec">This page isn’t available.</p>
     );
 
-  const own = videos.filter((v) => v.channelId === c.id);
+  const own = videos.filter((v) => v.channelId === c.id && !isShortVideo(v));
   const handleName = handleOf(c);
   const onOpen = (v: ApiVideo) => router.push(`/watch/${openVideo(c.id, v)}`);
   const onPlaylistOpen = (pl: ApiPlaylist) => (v: ApiVideo, index: number) => {
@@ -265,7 +268,12 @@ function ChannelPage({ handle }: { handle: string }) {
     ...new Set(info?.description.match(/https?:\/\/[^\s)]+/g) ?? []),
   ];
   const firstLine = info?.description.split("\n").find((l) => l.trim()) ?? "";
-  const visibleUploads = uploads.filter((v) => pct(progress[v.yt]) < 90);
+  const visibleUploads = uploads.filter((v) => !isShortVideo(v) && pct(progress[v.yt]) < 90);
+  const uploadEmptyMessage = !uploadsLoaded
+    ? "Loading from YouTube…"
+    : uploads.length
+      ? "No videos to show. Shorts and watched videos are hidden."
+      : "No videos to show.";
   const sorted = [...visibleUploads].sort(
     sort === "popular"
       ? (a, b) => b.views - a.views
@@ -277,10 +285,10 @@ function ChannelPage({ handle }: { handle: string }) {
   const tabCls = (on: boolean) =>
     `border-b-2 px-4 py-3 text-base font-medium ${on ? "border-yt-text" : "border-transparent text-yt-sec hover:text-yt-text"}`;
   const chipCls = (on: boolean) =>
-    `inline-flex h-8 items-center rounded-lg px-3 text-sm font-medium ${on ? "bg-yt-text text-yt-bg" : "bg-yt-chip hover:bg-yt-chiph"}`;
+    `inline-flex h-10 items-center rounded-lg px-3 text-sm font-medium ${on ? "bg-yt-text text-yt-bg" : "bg-yt-chip hover:bg-yt-chiph"}`;
 
   const libraryGrid = own.length ? (
-    <div className="grid gap-x-4 gap-y-10 px-6 py-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <div className="grid gap-x-4 gap-y-8 px-4 py-6 sm:grid-cols-2 sm:gap-y-10 sm:px-6 lg:grid-cols-3 xl:grid-cols-4">
       {own.map((v) => (
         <VideoCard key={v.id} v={v} c={c} />
       ))}
@@ -293,7 +301,7 @@ function ChannelPage({ handle }: { handle: string }) {
 
   return (
     <div className="mx-auto max-w-[1284px] pb-16">
-      <div className="px-6 pt-4">
+      <div className="px-4 pt-4 sm:px-6">
         {info?.banner ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -312,10 +320,12 @@ function ChannelPage({ handle }: { handle: string }) {
         )}
       </div>
 
-      <div className="flex flex-col items-center gap-6 px-6 pt-6 sm:flex-row sm:items-start">
-        <ChannelAvatar c={c} size={160} />
-        <div className="min-w-0 text-center sm:text-left">
-          <h1 className="text-4xl font-bold">{c.name}</h1>
+      <div className="flex flex-col items-center gap-4 px-4 pt-4 sm:flex-row sm:items-start sm:gap-6 sm:px-6 sm:pt-6">
+        <div className="-my-3 scale-[.7] sm:my-0 sm:scale-100">
+          <ChannelAvatar c={c} size={160} />
+        </div>
+        <div className="w-full min-w-0 text-center sm:w-auto sm:text-left">
+          <h1 className="break-words text-3xl font-bold sm:text-4xl">{c.name}</h1>
           <p className="my-2 text-sm text-yt-sec">
             <span className="font-medium text-yt-text">{handleName}</span>
             {info && info.subs !== null && (
@@ -372,7 +382,7 @@ function ChannelPage({ handle }: { handle: string }) {
                 }
               }}
             >
-              🔔 Subscribed ▾
+              <BellIcon className="h-5 w-5" /> Subscribed <ChevronDownIcon className="h-4 w-4" />
             </button>
             <a
               className={`${pill} !h-10`}
@@ -387,7 +397,7 @@ function ChannelPage({ handle }: { handle: string }) {
       </div>
 
       {!info && apiError === "missing_key" && (
-        <div className="mx-6 mt-6 rounded-xl bg-yt-chip p-4 text-sm">
+        <div className="mx-4 mt-6 rounded-xl bg-yt-chip p-4 text-sm sm:mx-6">
           <p className="font-medium">
             Banner, subscribers, videos and playlists need a YouTube API key.
           </p>
@@ -399,17 +409,17 @@ function ChannelPage({ handle }: { handle: string }) {
         </div>
       )}
       {!info && apiError === "quota" && (
-        <div className="mx-6 mt-6 rounded-xl bg-yt-chip p-4 text-sm">
+        <div className="mx-4 mt-6 rounded-xl bg-yt-chip p-4 text-sm sm:mx-6">
           YouTube’s free daily API quota is used up. It resets once a day; your
           saved data still works.
         </div>
       )}
 
-      <div className="mt-6 flex overflow-x-auto border-b border-yt-line px-6">
+      <div className="mt-6 flex overflow-x-auto border-b border-yt-line px-4 sm:px-6">
         {(["home", "videos", "playlists", "about"] as Tab[]).map((t) => (
           <button
             key={t}
-            className={tabCls(tab === t)}
+            className={`${tabCls(tab === t)} shrink-0`}
             onClick={() => {
               setTab(t);
               setSel(null);
@@ -442,16 +452,17 @@ function ChannelPage({ handle }: { handle: string }) {
             ))}
           </>
         ) : info ? (
-          <p className="px-6 py-16 text-center text-yt-sec">
-            {uploads.length ? "No unwatched videos." : "Loading from YouTube…"}
-          </p>
+          <div className="px-4 py-10 text-center text-yt-sec sm:px-6">
+            <p>{uploadEmptyMessage}</p>
+            {next && <button className={`${pill} mt-4`} disabled={loadingMore} onClick={loadMore}>{loadingMore ? "Loading…" : "Load more videos"}</button>}
+          </div>
         ) : (
           libraryGrid
         ))}
 
       {tab === "videos" &&
         (info && visibleUploads.length ? (
-          <div className="px-6 py-4">
+          <div className="px-4 py-4 sm:px-6">
             <div className="mb-4 flex gap-3">
               <button
                 className={chipCls(sort === "latest")}
@@ -490,15 +501,16 @@ function ChannelPage({ handle }: { handle: string }) {
             )}
           </div>
         ) : info ? (
-          <p className="px-6 py-16 text-center text-yt-sec">
-            Loading from YouTube…
-          </p>
+          <div className="px-4 py-10 text-center text-yt-sec sm:px-6">
+            <p>{uploadEmptyMessage}</p>
+            {next && <button className={`${pill} mt-4`} disabled={loadingMore} onClick={loadMore}>{loadingMore ? "Loading…" : "Load more videos"}</button>}
+          </div>
         ) : (
           libraryGrid
         ))}
 
       {tab === "playlists" && (
-        <div className="px-6 py-6">
+        <div className="px-4 py-6 sm:px-6">
           {sel && info ? (
             <>
               <button className={pill} onClick={() => setSel(null)}>
@@ -552,7 +564,7 @@ function ChannelPage({ handle }: { handle: string }) {
       )}
 
       {tab === "about" && (
-        <div className="max-w-3xl space-y-6 px-6 py-6">
+        <div className="max-w-3xl space-y-6 px-4 py-6 sm:px-6">
           {info?.description && (
             <div>
               <h2 className="mb-2 text-lg font-medium">Description</h2>

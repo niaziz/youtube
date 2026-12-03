@@ -3,8 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { Channel, Video, chHref, fmt, metaLine, pct, useStore } from "@/lib/store";
 
-export const pill = "inline-flex h-9 items-center rounded-full bg-yt-chip px-4 text-sm font-medium hover:bg-yt-chiph";
-export const invBtn = "inline-flex h-9 items-center rounded-full bg-yt-text px-4 text-sm font-medium text-yt-bg hover:opacity-85 disabled:opacity-50";
+export const pill = "inline-flex h-10 items-center rounded-full bg-yt-chip px-4 text-sm font-medium hover:bg-yt-chiph";
+export const invBtn = "inline-flex h-10 items-center rounded-full bg-yt-text px-4 text-sm font-medium text-yt-bg hover:opacity-85 disabled:opacity-50";
 
 export const hue = (s: string) => {
   let h = 0;

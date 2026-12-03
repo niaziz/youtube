@@ -34,11 +34,11 @@ export default function Home() {
 
   const list = sorted.filter((v) => !chip || v.channelId === chip);
   const chipCls = (on: boolean) =>
-    `inline-flex h-8 shrink-0 items-center rounded-lg px-3 text-sm font-medium ${on ? "bg-yt-text text-yt-bg" : "bg-yt-chip hover:bg-yt-chiph"}`;
+    `inline-flex h-10 shrink-0 items-center rounded-lg px-3 text-sm font-medium ${on ? "bg-yt-text text-yt-bg" : "bg-yt-chip hover:bg-yt-chiph"}`;
 
   return (
     <>
-      <div className="no-scrollbar sticky top-0 z-10 flex gap-3 overflow-x-auto bg-yt-bg px-6 py-3">
+      <div className="no-scrollbar sticky top-0 z-10 flex gap-3 overflow-x-auto bg-yt-bg px-4 py-3 sm:px-6">
         <button className={chipCls(chip === "")} onClick={() => setChip("")}>
           All
         </button>
@@ -53,7 +53,7 @@ export default function Home() {
         ))}
       </div>
       {list.length ? (
-        <div className="grid gap-x-4 gap-y-10 px-6 pb-10 pt-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        <div className="grid gap-x-4 gap-y-8 px-4 pb-8 pt-2 sm:grid-cols-2 sm:gap-y-10 sm:px-6 sm:pb-10 lg:grid-cols-3 2xl:grid-cols-4">
           {list.map((v) => {
             const c = channels.find((x) => x.id === v.channelId);
             return c ? <VideoCard key={v.id} v={v} c={c} /> : null;
@@ -61,7 +61,7 @@ export default function Home() {
         </div>
       ) : (
         <p className="px-6 py-20 text-center text-yt-sec">
-          No videos yet. Click <b>+ Add</b> and paste some links.
+          {videos.length ? "No videos to show. Shorts are hidden." : <>No videos yet. Click <b>+ Add</b> and paste some links.</>}
         </p>
       )}
     </>
