@@ -2,7 +2,7 @@
 import { BellIcon, ChevronDownIcon, ChevronRightIcon } from "@/components/icons";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ApiPlaylist, ApiVideo, compact, isShortVideo, ytGet } from "@/lib/yt";
+import { API_KEY_SETUP_EVENT, ApiPlaylist, ApiVideo, compact, isShortVideo, ytGet } from "@/lib/yt";
 import { ago, handleOf, pct, Progress, useStore } from "@/lib/store";
 import {
   ChannelAvatar,
@@ -402,10 +402,11 @@ function ChannelPage({ handle }: { handle: string }) {
             Banner, subscribers, videos and playlists need a YouTube API key.
           </p>
           <p className="mt-1 text-yt-sec">
-            Add <code>YOUTUBE_API_KEY=your_key</code> to a file called{" "}
-            <code>.env.local</code> in your project root, then restart{" "}
-            <code>npm run dev</code>.
+            Add your key in the app to load channel details.
           </p>
+          <button className={`${pill} mt-3`} onClick={() => window.dispatchEvent(new Event(API_KEY_SETUP_EVENT))}>
+            Set up API key
+          </button>
         </div>
       )}
       {!info && apiError === "quota" && (

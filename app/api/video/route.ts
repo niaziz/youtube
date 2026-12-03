@@ -8,11 +8,13 @@ interface Item {
 
 export async function GET(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id") ?? "";
-  if (!KEY) return NextResponse.json({ error: "missing_key" }, { status: 500 });
+  const suppliedKey = req.headers.get("x-youtube-api-key")?.trim();
+  const key = suppliedKey || KEY;
+  if (!key) return NextResponse.json({ error: "missing_key" }, { status: 500 });
   if (!/^[\w-]{11}$/.test(id)) return NextResponse.json({ error: "bad_request" }, { status: 400 });
   const r = await fetch(
-    `https://www.googleapis.com/youtube/v3/videos?${new URLSearchParams({ part: "snippet,statistics", id, key: KEY })}`,
-    { next: { revalidate: 1800 } }
+    `https://www.googleapis.com/youtube/v3/videos?${new URLSearchParams({ part: "snippet,statistics", id, key })}`,
+    suppliedKey ? { cache: "no-store" } : { next: { revalidate: 1800 } }
   );
   if (!r.ok) return NextResponse.json({ error: "api" }, { status: 502 });
   const d = (await r.json()) as { items?: Item[] };

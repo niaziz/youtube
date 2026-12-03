@@ -4,7 +4,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { ago, chHref, useStore } from "@/lib/store";
-import { isShortVideo } from "@/lib/yt";
+import {
+  API_KEY_CHANGED_EVENT,
+  API_KEY_PROMPT_DISMISSED_STORAGE,
+  API_KEY_SETUP_EVENT,
+  API_KEY_STORAGE,
+  isShortVideo,
+} from "@/lib/yt";
 import { ChannelAvatar, invBtn, pill } from "./VideoCard";
 import {
   BellIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, CloseIcon, HomeIcon, ImportIcon,
@@ -57,11 +63,14 @@ export default function Shell({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState<"" | "create" | "bell">("");
   const [focus, setFocus] = useState(false);
   const [q, setQ] = useState("");
-  const [modal, setModal] = useState<"" | "ch" | "vid">("");
+  const [modal, setModal] = useState<"" | "ch" | "vid" | "key">("");
   const [text, setText] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [online, setOnline] = useState(true);
+  const [apiKey, setApiKey] = useState("");
+  const [apiKeyInput, setApiKeyInput] = useState("");
+  const [requiresApiKey, setRequiresApiKey] = useState(false);
 
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
@@ -97,15 +106,83 @@ export default function Shell({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    const loadApiKey = async () => {
+      let savedKey: string;
+      let dismissed: boolean;
+      try {
+        savedKey = window.localStorage.getItem(API_KEY_STORAGE)?.trim() ?? "";
+        dismissed = window.localStorage.getItem(API_KEY_PROMPT_DISMISSED_STORAGE) === "1";
+      } catch {
+        setRequiresApiKey(true);
+        setModal("key");
+        setMsg("Browser storage is unavailable. Enable local storage to save your API key.");
+        return;
+      }
+      if (!active) return;
+      setApiKey(savedKey);
+      setApiKeyInput(savedKey);
+      if (savedKey || dismissed) return;
+
+      try {
+        const response = await fetch("/api/yt?type=key-status", { cache: "no-store" });
+        if (!response.ok) throw new Error("Could not check API key configuration.");
+        const result = await response.json() as { configured: boolean };
+        if (active) {
+          setRequiresApiKey(!result.configured);
+          setModal("key");
+        }
+      } catch {
+        if (active) {
+          setRequiresApiKey(true);
+          setModal("key");
+          setMsg("Could not check server key settings. Paste your API key to continue.");
+        }
+      }
+    };
+    void loadApiKey();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    const requestApiKey = () => {
+      setApiKeyInput(apiKey);
+      setMsg("");
+      setModal("key");
+    };
+    window.addEventListener(API_KEY_SETUP_EVENT, requestApiKey);
+    return () => window.removeEventListener(API_KEY_SETUP_EVENT, requestApiKey);
+  }, [apiKey]);
+
   // "Notifications": new (last 7 days) videos you haven't watched yet
   const fresh = useMemo(
     () => videos.filter((v) => !isShortVideo(v) && v.pub && Date.now() - v.pub < 7 * 864e5 && !progress[v.yt]).sort((a, b) => (b.pub ?? 0) - (a.pub ?? 0)),
     [videos, progress]
   );
 
-  const close = () => { setModal(""); setText(""); setMsg(""); };
+  const close = () => {
+    if (modal === "key" && requiresApiKey && !apiKey) return;
+    if (modal === "key" && !apiKey) {
+      try {
+        window.localStorage.setItem(API_KEY_PROMPT_DISMISSED_STORAGE, "1");
+      } catch (error) {
+        console.error("Could not save API key prompt preference", error);
+      }
+    }
+    setModal("");
+    setText("");
+    setMsg("");
+  };
   const onFile = (f?: File) => f && f.text().then(setText);
-  const open = (m: "ch" | "vid") => { setMenu(""); setModal(m); };
+  const open = (m: "ch" | "vid" | "key") => {
+    setMenu("");
+    if (m === "key") {
+      setApiKeyInput(apiKey);
+      setMsg("");
+    }
+    setModal(m);
+  };
 
   const search = (term: string) => { if (term.trim()) router.push(`/search?q=${encodeURIComponent(term.trim())}`); };
   const voice = () => {
@@ -119,6 +196,40 @@ export default function Shell({ children }: { children: ReactNode }) {
   };
 
   const submit = async () => {
+    if (modal === "key") {
+      const candidate = apiKeyInput.trim();
+      if (!candidate) return setMsg("Paste your YouTube API key first.");
+      setBusy(true);
+      setMsg("");
+      try {
+        const response = await fetch("/api/yt?type=validate", {
+          headers: { "x-youtube-api-key": candidate },
+        });
+        const result = await response.json() as { error?: string };
+        if (!response.ok) {
+          throw new Error(result.error === "quota"
+            ? "This API key has exceeded its YouTube quota."
+            : "The key was not accepted. Check the key and enable YouTube Data API v3.");
+        }
+        try {
+          window.localStorage.setItem(API_KEY_STORAGE, candidate);
+          window.localStorage.removeItem(API_KEY_PROMPT_DISMISSED_STORAGE);
+        } catch {
+          throw new Error("Could not save the key in this browser. Check its storage settings.");
+        }
+        setApiKey(candidate);
+        setRequiresApiKey(false);
+        setModal("");
+        setText("");
+        setMsg("");
+        window.dispatchEvent(new Event(API_KEY_CHANGED_EVENT));
+      } catch (error) {
+        setMsg(error instanceof Error ? error.message : "Could not validate the API key.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (modal === "ch") {
       const n = importChannels(text);
       if (!n) return setMsg("No new channels found.");
@@ -206,6 +317,7 @@ export default function Shell({ children }: { children: ReactNode }) {
               <div className={`${panel} w-56`}>
                 <button className={menuItem} onClick={() => open("vid")}><VideoPlusIcon />Add video</button>
                 <button className={menuItem} onClick={() => open("ch")}><ImportIcon />Import channels</button>
+                <button className={menuItem} onClick={() => open("key")}>YouTube API key</button>
               </div>
             )}
           </div>
@@ -268,19 +380,35 @@ export default function Shell({ children }: { children: ReactNode }) {
 
       {modal && (
         <Modal onClose={close}
-          title={modal === "ch" ? "Import channels" : "Add videos"}
+          title={modal === "ch" ? "Import channels" : modal === "key" ? "Connect YouTube" : "Add videos"}
           hint={modal === "ch"
             ? "Paste channel names (one per line), a JSON array, or upload YouTube Takeout’s subscriptions.csv. Only these channels will ever appear."
-            : "Paste YouTube links, one per line. Title and channel are fetched automatically. Links from channels you haven’t imported are blocked."}>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6}
-            placeholder={modal === "ch" ? "Fireship\nVeritasium\n3Blue1Brown" : "https://www.youtube.com/watch?v=..."}
-            className="w-full rounded-lg border border-yt-line bg-transparent p-3 font-mono text-sm" />
-          {modal === "ch" && <input type="file" accept=".csv,.json,.txt" className="mt-2 text-sm" onChange={(e) => onFile(e.target.files?.[0])} />}
+            : modal === "key"
+              ? "Paste a YouTube Data API v3 key. It is saved in this browser and sent to this app to load channel data."
+              : "Paste YouTube links, one per line. Title and channel are fetched automatically. Links from channels you haven’t imported are blocked."}>
+          {modal === "key" ? (
+            <div>
+              <label htmlFor="youtube-api-key" className="mb-2 block text-sm font-medium">YouTube API key</label>
+              <input id="youtube-api-key" type="password" autoComplete="off" spellCheck={false}
+                value={apiKeyInput} onChange={(e) => setApiKeyInput(e.target.value)}
+                placeholder="Paste your API key"
+                className="w-full rounded-lg border border-yt-line bg-transparent p-3 font-mono text-sm" />
+              <p className="mt-2 text-xs text-yt-sec">Restrict the key to YouTube Data API v3 in Google Cloud. No sign-in is used.</p>
+            </div>
+          ) : (
+            <>
+              <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6}
+                placeholder={modal === "ch" ? "Fireship\nVeritasium\n3Blue1Brown" : "https://www.youtube.com/watch?v=..."}
+                className="w-full rounded-lg border border-yt-line bg-transparent p-3 font-mono text-sm" />
+              {modal === "ch" && <input type="file" accept=".csv,.json,.txt" className="mt-2 text-sm" onChange={(e) => onFile(e.target.files?.[0])} />}
+            </>
+          )}
           {msg && <p className="mt-2 whitespace-pre-line text-sm text-yt-sec">{msg}</p>}
           <div className="mt-4 flex justify-end gap-2">
-            <button className={pill} onClick={close}>Cancel</button>
+            {!(modal === "key" && requiresApiKey && !apiKey) && <button className={pill} onClick={close}>Cancel</button>}
             <button disabled={busy} onClick={submit} className={invBtn}>
-              {busy ? "Checking…" : modal === "ch" ? "Import" : "Add"}
+              {busy ? (modal === "key" ? "Checking key…" : "Checking…")
+                : modal === "key" ? "Save key" : modal === "ch" ? "Import" : "Add"}
             </button>
           </div>
         </Modal>

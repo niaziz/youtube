@@ -24,8 +24,9 @@ interface YTPlaylist {
 }
 interface YTList<T> { items?: T[]; nextPageToken?: string }
 
-async function g<T>(path: string, params: Record<string, string>): Promise<T> {
-  const r = await fetch(`${API}/${path}?${new URLSearchParams({ ...params, key: KEY ?? "" })}`, { next: { revalidate: 1800 } });
+async function g<T>(path: string, params: Record<string, string>, key: string, cacheResults: boolean): Promise<T> {
+  const options = cacheResults ? { next: { revalidate: 1800 } } : { cache: "no-store" as const };
+  const r = await fetch(`${API}/${path}?${new URLSearchParams({ ...params, key })}`, options);
   const d = await r.json();
   if (!r.ok) throw new Error(d?.error?.errors?.[0]?.reason === "quotaExceeded" ? "quota" : "api");
   return d as T;
@@ -37,23 +38,33 @@ const parseDur = (iso: string) => {
 };
 
 export async function GET(req: NextRequest) {
-  if (!KEY) return NextResponse.json({ error: "missing_key" }, { status: 500 });
   const sp = req.nextUrl.searchParams;
   const type = sp.get("type");
+  if (type === "key-status") return NextResponse.json({ configured: Boolean(KEY) });
+
+  const suppliedKey = req.headers.get("x-youtube-api-key")?.trim();
+  const key = suppliedKey || KEY;
+  if (!key) return NextResponse.json({ error: "missing_key" }, { status: 500 });
+  const cacheResults = !suppliedKey && Boolean(KEY);
 
   try {
+    if (type === "validate") {
+      await g<{ items?: unknown[] }>("videos", { part: "snippet", id: "dQw4w9WgXcQ" }, key, cacheResults);
+      return NextResponse.json({ valid: true });
+    }
+
     if (type === "channel") {
       const part = "snippet,statistics,brandingSettings,contentDetails";
       const id = sp.get("id"), handle = sp.get("handle"), q = sp.get("q");
       let items: YTChannel[] = [];
-      if (id) items = (await g<YTList<YTChannel>>("channels", { part, id })).items ?? [];
+      if (id) items = (await g<YTList<YTChannel>>("channels", { part, id }, key, cacheResults)).items ?? [];
       if (!items.length && handle) {
-        try { items = (await g<YTList<YTChannel>>("channels", { part, forHandle: handle })).items ?? []; } catch { /* try search */ }
+        try { items = (await g<YTList<YTChannel>>("channels", { part, forHandle: handle }, key, cacheResults)).items ?? []; } catch { /* try search */ }
       }
       if (!items.length && q) {
-        const s = await g<{ items?: { id?: { channelId?: string } }[] }>("search", { part: "snippet", type: "channel", q, maxResults: "1" });
+        const s = await g<{ items?: { id?: { channelId?: string } }[] }>("search", { part: "snippet", type: "channel", q, maxResults: "1" }, key, cacheResults);
         const cid = s.items?.[0]?.id?.channelId;
-        if (cid) items = (await g<YTList<YTChannel>>("channels", { part, id: cid })).items ?? [];
+        if (cid) items = (await g<YTList<YTChannel>>("channels", { part, id: cid }, key, cacheResults)).items ?? [];
       }
       const c = items[0];
       if (!c) return NextResponse.json({ error: "notfound" }, { status: 404 });
@@ -82,10 +93,10 @@ export async function GET(req: NextRequest) {
       const page = sp.get("page");
       const pl = await g<{ items?: { contentDetails: { videoId: string } }[]; nextPageToken?: string }>("playlistItems", {
         part: "contentDetails", playlistId: playlist, maxResults: "50", ...(page ? { pageToken: page } : {}),
-      });
+      }, key, cacheResults);
       const ids = (pl.items ?? []).map((i) => i.contentDetails.videoId);
       if (!ids.length) return NextResponse.json({ videos: [], next: "" });
-      const vd = await g<YTList<YTVideo>>("videos", { part: "snippet,contentDetails,statistics", id: ids.join(",") });
+      const vd = await g<YTList<YTVideo>>("videos", { part: "snippet,contentDetails,statistics", id: ids.join(",") }, key, cacheResults);
       const byId = new Map((vd.items ?? []).map((v) => [v.id, v]));
       const videos = ids.flatMap((vid) => {
         const v = byId.get(vid);
@@ -104,7 +115,7 @@ export async function GET(req: NextRequest) {
     if (type === "playlists") {
       const id = sp.get("id");
       if (!id) return NextResponse.json({ error: "bad_request" }, { status: 400 });
-      const pl = await g<YTList<YTPlaylist>>("playlists", { part: "snippet,contentDetails", channelId: id, maxResults: "50" });
+      const pl = await g<YTList<YTPlaylist>>("playlists", { part: "snippet,contentDetails", channelId: id, maxResults: "50" }, key, cacheResults);
       return NextResponse.json({
         playlists: (pl.items ?? []).map((p) => ({
           id: p.id,

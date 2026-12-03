@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ago, chHref, handleOf, metaLine, pct, recommend, useStore } from "@/lib/store";
-import { compact } from "@/lib/yt";
+import { API_KEY_CHANGED_EVENT, compact, getYoutubeApiKey } from "@/lib/yt";
 import { ChannelAvatar, Thumb } from "@/components/VideoCard";
 import Player from "@/components/Player";
 import {
@@ -65,11 +65,23 @@ function Watch({ id }: { id: string }) {
   useEffect(() => {
     if (!yt) return;
     let dead = false;
-    fetch(`/api/video?id=${yt}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (!dead && d) setDetail(d); })
-      .catch(() => {});
-    return () => { dead = true; };
+    let requestId = 0;
+    const loadDetail = () => {
+      const currentRequestId = ++requestId;
+      const apiKey = getYoutubeApiKey();
+      fetch(`/api/video?id=${yt}`, {
+        headers: apiKey ? { "x-youtube-api-key": apiKey } : undefined,
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (!dead && currentRequestId === requestId && d) setDetail(d); })
+        .catch(() => {});
+    };
+    loadDetail();
+    window.addEventListener(API_KEY_CHANGED_EVENT, loadDetail);
+    return () => {
+      dead = true;
+      window.removeEventListener(API_KEY_CHANGED_EVENT, loadDetail);
+    };
   }, [yt]);
 
   const rel = useMemo(() => {

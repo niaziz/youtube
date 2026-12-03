@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
-import { ApiVideo, ChannelInfo, isShortVideo, ytGet } from "./yt";
+import { API_KEY_CHANGED_EVENT, ApiVideo, ChannelInfo, isShortVideo, ytGet } from "./yt";
 
 export type Channel = { id: string; name: string; handle?: string; ytId?: string };
 export type Video = {
@@ -103,7 +103,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ channels: [], videos: [], progress: {}, info: {}, miss: {} });
   const [ready, setReady] = useState(false);
   const [apiError, setApiError] = useState("");
+  const [apiKeyVersion, setApiKeyVersion] = useState(0);
   const tried = useRef(new Set<string>());
+
+  useEffect(() => {
+    const handleApiKeyChange = () => {
+      tried.current.clear();
+      setApiError("");
+      setApiKeyVersion((version) => version + 1);
+    };
+    window.addEventListener(API_KEY_CHANGED_EVENT, handleApiKeyChange);
+    return () => window.removeEventListener(API_KEY_CHANGED_EVENT, handleApiKeyChange);
+  }, []);
 
   useEffect(() => {
     try {
@@ -141,7 +152,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           else if (e.message === "missing_key" || e.message === "quota") setApiError(e.message);
         });
     }
-  }, [ready, apiError, state.channels, state.info, state.miss]);
+  }, [ready, apiError, apiKeyVersion, state.channels, state.info, state.miss]);
 
   const importChannels = (text: string) => {
     const fresh = parseChannels(text).filter(

@@ -20,6 +20,8 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 The app caches visited pages, YouTube API responses, and thumbnails for offline browsing. Your library and watch progress are already saved in this browser. YouTube videos themselves are not cached, so playback still requires internet. On iPhone, use Safari over HTTPS; the site can also be added to the Home Screen.
 
+On first use, paste a YouTube Data API v3 key when prompted. The key is stored in this browser and can be changed from the Create menu; it is not added to `.env.local` or the repository.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
